@@ -25,6 +25,7 @@
             <button id="tab-couple" type="button" class="mode-btn" role="tab" aria-selected="false" onclick="switchMode('couple')"><i data-lucide="layout-dashboard" aria-hidden="true"></i> Couple Dashboard</button>
           </div>
           <button type="button" class="btn btn-secondary" onclick="openShareQrModal()"><i data-lucide="qr-code" aria-hidden="true"></i> Share & QR</button>
+          <button type="button" class="btn btn-primary" id="auth-btn" onclick="toggleAuthModal()"><i data-lucide="user" aria-hidden="true"></i> Login / Signup</button>
         </div>
       </div>
       <div class="ornament-rule" aria-hidden="true">◆ Courtyards of Udaipur & Bengaluru ◆</div>
@@ -230,6 +231,38 @@
       </div>
     </section>
 
+    <!-- Auth Modal (Login / Signup) -->
+    <div class="modal-backdrop" id="auth-modal">
+      <div class="modal-dialog">
+        <div class="goal-top">
+          <h2 class="section-title">Welcome Back</h2>
+          <p style="color: var(--on-surface-variant); font-size: var(--body-size); margin: var(--space-xs) 0 0;">Access your couple dashboard</p>
+        </div>
+        <div class="panel" style="margin-top: var(--space-md);">
+          <div class="two-col-split" style="grid-template-columns: 1fr;">
+            <div class="field">
+              <label for="auth-email">Email Address</label>
+              <input id="auth-email" type="email" class="input" placeholder="you@example.com" required>
+            </div>
+            <div class="field">
+              <label for="auth-password">Password</label>
+              <input id="auth-password" type="password" class="input" placeholder="••••••••" required minlength="6">
+            </div>
+            <div class="field" id="auth-name-wrap" style="display: none;">
+              <label for="auth-name">Your Name</label>
+              <input id="auth-name" type="text" class="input" placeholder="Aarav & Meera" required>
+            </div>
+            <div id="auth-feedback" aria-live="polite" style="margin: var(--space-sm) 0; min-height: 1.5rem;"></div>
+            <div class="masthead-actions" style="gap: var(--space-sm);">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="switchAuthForm()" id="auth-switch-text">Don't have an account? Sign up</button>
+              <button type="button" class="btn btn-primary btn-sm" id="auth-submit-btn" onclick="handleAuthSubmit()">Login</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="closeAuthModal()" style="margin-left: auto;">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Share & QR Modal -->
     <div class="modal-backdrop" id="share-qr-modal">
       <div class="modal-dialog">
@@ -240,7 +273,7 @@
       </div>
     </div>
 
-    <footer class="footer-note"><span>Prototype: all payments are simulated. Data stays in this browser.</span><span>Aarav & Meera · Aashirwad Registry</span></footer>
+    <footer class="footer-note"><span>Payments are simulated · Data persisted to your backend account</span><span>Aarav & Meera · Aashirwad Registry</span></footer>
   </main>
 
   <script src="app.js"></script>

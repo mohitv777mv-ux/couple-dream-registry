@@ -1,4 +1,168 @@
-const KEY = 'shagun-registry-v3';
+/**
+ * Aashirwad & Shagun Registry — Frontend with Auth & Backend API
+ */
+
+const API_BASE = 'http://localhost:8000';
+const AUTH_TOKEN_KEY = 'registry_auth_token';
+const AUTH_USER_KEY = 'registry_auth_user';
+
+let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || null;
+let currentUser = null;
+try { currentUser = JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null'); } catch (e) {}
+let appState = null;
+const sessionBlobPhotos = {};
+let pendingUpiTx = null;
+let pendingPhysicalBlobUrl = null;
+
+const DEFAULT_GOALS_SEED = [
+  {
+    "id": "g1",
+    "title": "Griha Pravesh - House Down Payment",
+    "category": "Home",
+    "target_amount": 500000,
+    "raised_amount": 175000,
+    "couple_saved": 420000,
+    "image": "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=600&q=80",
+    "created_at": ""
+  },
+  {
+    "id": "g2",
+    "title": "Honeymoon in Bali & Switzerland",
+    "category": "Travel",
+    "target_amount": 250000,
+    "raised_amount": 120000,
+    "couple_saved": 135000,
+    "image": "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=600&q=80",
+    "created_at": ""
+  },
+  {
+    "id": "g3",
+    "title": "Sona & Gold Savings Fund",
+    "category": "Gold",
+    "target_amount": 200000,
+    "raised_amount": 85000,
+    "couple_saved": 65000,
+    "image": "https://images.unsplash.com/photo-1610375461246-83df859d849d?auto=format&fit=crop&w=600&q=80",
+    "created_at": ""
+  },
+];
+
+function getDefaultState() {
+  return {
+    activeMode: 'guest',
+    monthlySavingsGoal: 45000,
+    brands: [...BRAND_PARTNERS],
+    selectedBrandId: 'tanishq',
+    selectedVoucherAmount: 2500,
+    selectedWaEntryId: '',
+    guestbookFilter: 'all',
+    goals: DEFAULT_GOALS_SEED.map(g => ({
+      id: g.id, title: g.title, category: g.category, target: g.target_amount,
+      shagunRaised: g.raised_amount, coupleSaved: g.couple_saved || 0,
+      groupTargetNote: 'Open for Shagun & couple savings', groupSponsors: 0,
+      achieved: g.achieved || false, milestoneNote: g.milestoneNote || '',
+    })),
+    contributions: [],
+    stats: {
+      totalRegistryGifts: 0, totalShagun: 0, totalVouchers: 0, totalPhysical: 0,
+      totalCoupleSavings: 0, totalGoalShagun: 0, totalGoalTargets: 0,
+      achievedCount: 0, pendingThanks: 0,
+    },
+  };
+}
+
+async function api(path, options = {}) {
+  const isFormData = options.body instanceof FormData;
+  const headers = isFormData ? {} : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (res.status === 401) { logout(); throw new Error('Session expired.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `API error ${res.status}`);
+  return data;
+}
+
+function setAuth(token, user) {
+  authToken = token; currentUser = user;
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  updateAuthUI();
+}
+
+async function signup(name, email, password) {
+  const data = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
+  setAuth(data.access_token, data.user);
+  await loadAppState(); await switchMode('couple'); closeAuthModal();
+  showBanner('auth-feedback', 'success', 'Account created!');
+}
+
+async function login(email, password) {
+  const data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+  setAuth(data.access_token, data.user);
+  await loadAppState(); await switchMode('couple'); closeAuthModal();
+  showBanner('auth-feedback', 'success', `Welcome back, ${currentUser.name}!`);
+}
+
+async function logout() {
+  authToken = null; currentUser = null;
+  localStorage.removeItem(AUTH_TOKEN_KEY); localStorage.removeItem(AUTH_USER_KEY);
+  appState = getDefaultState(); updateAuthUI(); await switchMode('guest'); closeAuthModal();
+  showBanner('auth-feedback', 'info', 'Logged out.');
+}
+
+async function loadAppState() {
+  if (!currentUser) return;
+  const [goalsRes, contribsRes, physicalRes, statsRes, brandsRes] = await Promise.all([
+    api('/api/goals'), api('/api/contributions'), api('/api/gifts/physical'), api('/api/dashboard/stats'), api('/api/brands'),
+  ]);
+  appState = {
+    activeMode: 'guest', monthlySavingsGoal: 45000,
+    brands: brandsRes.data || [...BRAND_PARTNERS],
+    goals: goalsRes.data.map(g => ({ id: g.id, title: g.title, category: g.category, target: g.target_amount, shagunRaised: g.raised_amount, coupleSaved: g.couple_saved || 0, groupTargetNote: 'Open for Shagun & couple savings', groupSponsors: 0, achieved: g.achieved || false, milestoneNote: g.milestoneNote || '', photoUrl: g.photo_url || '' })),
+    contributions: contribsRes.data.map(c => ({ id: c.id, type: c.type === 'cash_shagun' ? 'shagun' : (c.type === 'brand_voucher' ? 'voucher' : 'physical'), guestName: c.guest_name || 'Guest', city: c.guest_phone || '', targetId: c.goal_id || '', targetTitle: c.goal_title || '', amount: c.amount, paymentMethod: c.payment_method || '', brandId: c.brand || '', brandStore: c.brand_store || '', voucherCode: c.voucher_code || '', isGroup: c.is_group || false, groupLabel: c.group_label || '', redeemed: c.redeemed || false, message: c.blessing || c.message || '', presetArt: c.preset_art || 'idol', thankYouSent: c.thankYouSent || false, photoUrl: c.photo_url || '', date: c.created_at || new Date().toLocaleDateString('en-IN') })),
+    selectedGoalForShagun: 'g1', selectedBrandId: 'tanishq', selectedVoucherAmount: 2500, selectedWaEntryId: '', guestbookFilter: 'all', stats: statsRes.data,
+  };
+}
+
+function updateAuthUI() {
+  const btn = document.getElementById('auth-btn');
+  if (!btn) return;
+  if (currentUser) { btn.innerHTML = '<i data-lucide="log-out" aria-hidden="true"></i> Logout'; btn.onclick = logout; }
+  else { btn.innerHTML = '<i data-lucide="user" aria-hidden="true"></i> Login / Signup'; btn.onclick = toggleAuthModal; }
+  if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+}
+
+function toggleAuthModal() { document.getElementById('auth-modal')?.classList.add('is-open'); }
+function closeAuthModal() { document.getElementById('auth-modal')?.classList.remove('is-open'); }
+let authIsSignup = false;
+function switchAuthForm() {
+  authIsSignup = !authIsSignup;
+  const nameWrap = document.getElementById('auth-name-wrap');
+  const switchText = document.getElementById('auth-switch-text');
+  const submitBtn = document.getElementById('auth-submit-btn');
+  const feedback = document.getElementById('auth-feedback');
+  if (nameWrap) nameWrap.style.display = authIsSignup ? 'block' : 'none';
+  if (switchText) switchText.textContent = authIsSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
+  if (submitBtn) submitBtn.textContent = authIsSignup ? 'Sign Up' : 'Login';
+  if (feedback) feedback.textContent = '';
+}
+async function handleAuthSubmit() {
+  const email = document.getElementById('auth-email')?.value.trim() || '';
+  const password = document.getElementById('auth-password')?.value || '';
+  const name = document.getElementById('auth-name')?.value.trim() || 'Couple';
+  const fb = document.getElementById('auth-feedback');
+  if (fb) { fb.textContent = ''; fb.className = ''; }
+  if (!email || !password) { if (fb) { fb.textContent = 'Please enter email and password.'; fb.className = 'status-error'; } return; }
+  try { if (authIsSignup) await signup(name, email, password); else await login(email, password); }
+  catch (err) { if (fb) { fb.textContent = err.message || 'Auth failed.'; fb.className = 'status-error'; } }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.modal-backdrop').forEach(modal => {
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
+  });
+});
+
 const UPI = 'aaravmeera.shagun@okicici';
 const BRAND_PARTNERS = [
   { id: 'amazon', name: 'Amazon India', category: 'Home & Living', codePrefix: 'AMZ', desc: 'Redeemable across millions of home, kitchen & electronics items.' },
@@ -14,42 +178,6 @@ const ETIQUETTE_TEMPLATES = {
   griha: 'As we prepare for our Griha Pravesh and new home together, contributions toward our Home Downpayment bucket are warmly appreciated—with zero obligation.'
 };
 
-function getDefaultState() {
-  return {
-    activeMode: 'guest',
-    monthlySavingsGoal: 45000,
-    selectedGoalForShagun: 'goal_home',
-    selectedBrandId: 'tanishq',
-    selectedVoucherAmount: 2500,
-    selectedWaEntryId: 'c_1',
-    guestbookFilter: 'all',
-    goals: [
-      { id: 'goal_home', title: 'Griha Pravesh & Home Downpayment', category: 'Home & Griha Pravesh', target: 1500000, shagunRaised: 165000, coupleSaved: 420000, groupTargetNote: '₹1,00,000 Group Co-Sponsor Bucket', groupSponsors: 4, achieved: false, milestoneNote: 'Shortlisted 3BHK near Indiranagar — booking token target 40% complete.' },
-      { id: 'goal_honeymoon', title: 'Honeymoon & Travel (Bali & Switzerland)', category: 'Honeymoon & Travel', target: 350000, shagunRaised: 215000, coupleSaved: 135000, groupTargetNote: 'Open to flight & villa co-sponsors', groupSponsors: 2, achieved: true, milestoneNote: 'Honeymoon Booked! Ubud Cliffside Villa & Swiss Scenic Rail Pass confirmed for Jan 2027.' },
-      { id: 'goal_gold', title: 'Sona & Gold Savings Bucket', category: 'Sona & Gold Savings', target: 250000, shagunRaised: 88200, coupleSaved: 65000, groupTargetNote: 'Heirloom 22K gold & sovereign bonds', groupSponsors: 1, achieved: false, milestoneNote: 'Building long-term family gold reserve post-wedding.' },
-      { id: 'goal_ev', title: 'Dream EV / Car Fund', category: 'Dream EV / Car', target: 400000, shagunRaised: 71100, coupleSaved: 90000, groupTargetNote: 'Road-trip & zero-emission city commute', groupSponsors: 1, achieved: false, milestoneNote: 'Test-drove Tata Curvv.ev — aiming for Q2 2027 delivery.' }
-    ],
-    contributions: [
-      { id: 'c_1', type: 'shagun', guestName: 'Sharma & Mehta Cousins Squad', city: 'Mumbai & Delhi', targetId: 'goal_home', targetTitle: 'Griha Pravesh & Home Downpayment', amount: 100000, paymentMethod: 'Google Pay (GPay)', isGroup: true, groupLabel: '8 Cousins Co-Sponsored', message: 'Sending big blessings for your new home in Bengaluru!', date: '22 Nov 2026', thankYouSent: false },
-      { id: 'c_2', type: 'voucher', guestName: 'Rohan, Kabir & Tech Team', city: 'Bengaluru', brandId: 'tanishq', targetTitle: 'Tanishq Gold Vouchers', amount: 50000, voucherCode: 'TNQ-2026-9142-BLR', isGroup: true, groupLabel: 'Group Gift (5 Colleagues)', redeemed: false, message: 'Co-sponsored a ₹50,000 Tanishq Gold card.', date: '24 Nov 2026', thankYouSent: true },
-      { id: 'c_3', type: 'physical', guestName: 'Kavita Masi & Family', city: 'Jaipur', targetTitle: 'Pure Silver Ganesh-Lakshmi Idol', brandStore: 'Amrapali Silver, Jaipur', amount: 14500, presetArt: 'idol', message: 'May Ganesha & Lakshmi bless your Griha Pravesh.', date: '25 Nov 2026', thankYouSent: false },
-      { id: 'c_4', type: 'shagun', guestName: 'Dr. Vikram & Anjali Nair', city: 'Kochi', targetId: 'goal_honeymoon', targetTitle: 'Honeymoon & Travel (Bali & Switzerland)', amount: 11000, paymentMethod: 'PhonePe', isGroup: false, groupLabel: '', message: 'Enjoy a candlelit dinner overlooking Lake Lucerne!', date: '25 Nov 2026', thankYouSent: true },
-      { id: 'c_5', type: 'voucher', guestName: 'Neha & Siddharth Kapoor', city: 'Gurugram', brandId: 'ikea', targetTitle: 'IKEA India', amount: 10000, voucherCode: 'IKA-2026-4408-GGN', isGroup: false, groupLabel: '', redeemed: false, message: 'Pick out cozy lamps and dining pieces.', date: '26 Nov 2026', thankYouSent: false },
-      { id: 'c_6', type: 'physical', guestName: 'Uncle Arvind & Aunt Deepa', city: 'Udaipur', targetTitle: 'Handcrafted Brass Urli & Diya Set', brandStore: 'Hathi Pol Artisans, Udaipur', amount: 6800, presetArt: 'urli', message: 'A traditional Mewari keepsake for your courtyard.', date: '26 Nov 2026', thankYouSent: false }
-    ]
-  };
-}
-
-let appState;
-try {
-  const saved = localStorage.getItem(KEY);
-  if (saved) { const p = JSON.parse(saved); if (p && Array.isArray(p.goals) && Array.isArray(p.contributions)) appState = p; else appState = getDefaultState(); } else appState = getDefaultState();
-} catch (e) { appState = getDefaultState(); }
-
-let pendingUpiTx = null;
-let pendingPhysicalBlobUrl = null;
-const sessionBlobPhotos = {};
-
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const inr = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
@@ -61,8 +189,13 @@ function showBanner(elId, type, msg) {
   el.innerHTML = `<div class="status-banner ${cls}">${esc(msg)}</div>`;
 }
 
-function switchMode(mode) {
+async function switchMode(mode) {
+  if (!appState) {
+    appState = getDefaultState();
+  }
   appState.activeMode = mode === 'couple' ? 'couple' : 'guest';
+
+  // Toggle views synchronously so the switch is immediate
   const guestView = $('view-guest');
   const coupleView = $('view-couple');
   const tabGuest = $('tab-guest');
@@ -76,6 +209,16 @@ function switchMode(mode) {
     tabGuest.setAttribute('aria-selected', String(!isCouple));
     tabCouple.setAttribute('aria-selected', String(isCouple));
   }
+
+  // Load couple data from backend when switching to couple dashboard (after UI toggle)
+  if (mode === 'couple' && currentUser && authToken) {
+    try {
+      await loadAppState();
+    } catch (err) {
+      // Non-critical: couple view will show default/empty state
+    }
+  }
+
   renderAll();
   persistState();
 }
@@ -92,8 +235,10 @@ function computeTotals() {
   return { totalRegistryGifts: totalShagun + totalVouchers + totalPhysical, totalShagun, totalVouchers, totalPhysical, totalCoupleSavings, totalGoalShagun, totalGoalTargets, achievedCount, pendingThanks };
 }
 
-function persistState() {
-  try { localStorage.setItem(KEY, JSON.stringify(appState)); } catch (e) {}
+async function persistState() {
+  // Individual mutation functions now call the API directly.
+  // This is kept as a no-op hook for future batch-sync if needed.
+  if (!currentUser) return;
 }
 
 function renderAll() {
@@ -324,36 +469,53 @@ function handleShagunSubmit(event) {
   openModal('upi-modal');
 }
 
-function confirmSimulatedUpi() {
+async function confirmSimulatedUpi() {
   if (!pendingUpiTx) return;
-  const goal = appState.goals.find(g => g.id === pendingUpiTx.goalId);
-  if (goal) { goal.shagunRaised += pendingUpiTx.amount; if (pendingUpiTx.isGroup) goal.groupSponsors += 1; }
-  const newId = `c_${Date.now()}`;
-  appState.contributions.unshift({
-    id: newId, type: 'shagun', guestName: pendingUpiTx.guestName, city: 'India',
-    targetId: pendingUpiTx.goalId, targetTitle: pendingUpiTx.targetTitle, amount: pendingUpiTx.amount,
-    paymentMethod: pendingUpiTx.paymentMethod, isGroup: pendingUpiTx.isGroup, groupLabel: pendingUpiTx.groupLabel,
-    message: pendingUpiTx.message, date: '27 Nov 2026', thankYouSent: false
-  });
-  appState.selectedWaEntryId = newId;
-  const utr = `UTR${Math.floor(100000000 + Math.random() * 900000000)}`;
-  showBanner('modal-upi-status', 'success', `Verified via ${pendingUpiTx.paymentMethod} (${utr}). Thank you for blessing Aarav & Meera!`);
-  showBanner('shagun-feedback', 'success', `Shagun of ${inr(pendingUpiTx.amount)} received toward ${pendingUpiTx.targetTitle}.`);
-  const guestEl = $('shagun-guest-name');
-  const msgEl = $('shagun-message');
-  if (guestEl) guestEl.value = '';
-  if (msgEl) msgEl.value = '';
-  const confirmBtn = $('confirm-upi-btn');
-  if (confirmBtn) confirmBtn.disabled = true;
-  pendingUpiTx = null;
-  renderAll();
-  persistState();
+  try {
+    const data = await api('/api/contribute/upi', {
+      method: 'POST',
+      body: JSON.stringify({
+        goal_id: pendingUpiTx.goalId,
+        guest_name: pendingUpiTx.guestName,
+        guest_phone: '9999999999',
+        amount: pendingUpiTx.amount,
+        shagun_blessing: pendingUpiTx.message,
+        payment_method: pendingUpiTx.paymentMethod,
+      }),
+    });
+    const c = data.contribution;
+    const mapped = {
+      id: c.id, type: 'shagun', guestName: c.guest_name, city: c.guest_phone,
+      targetId: c.goal_id, targetTitle: c.goal_title, amount: c.amount,
+      paymentMethod: c.payment_method, brandId: '', brandStore: '', voucherCode: '',
+      isGroup: pendingUpiTx.isGroup, groupLabel: pendingUpiTx.groupLabel, redeemed: false,
+      message: c.blessing || pendingUpiTx.message, presetArt: 'idol',
+      thankYouSent: c.thankYouSent || false,
+      date: c.created_at || new Date().toLocaleDateString('en-IN'),
+    };
+    appState.contributions.unshift(mapped);
+    const utr = `UTR${Math.floor(100000000 + Math.random() * 900000000)}`;
+    showBanner('modal-upi-status', 'success', `Verified via ${pendingUpiTx.paymentMethod} (${utr}). Thank you for blessing Aarav & Meera!`);
+    showBanner('shagun-feedback', 'success', `Shagun of ${inr(pendingUpiTx.amount)} received toward ${pendingUpiTx.targetTitle}.`);
+    const guestEl = $('shagun-guest-name');
+    const msgEl = $('shagun-message');
+    if (guestEl) guestEl.value = '';
+    if (msgEl) msgEl.value = '';
+    const confirmBtn = $('confirm-upi-btn');
+    if (confirmBtn) confirmBtn.disabled = true;
+    pendingUpiTx = null;
+    appState.selectedWaEntryId = c.id;
+    renderAll();
+  } catch (err) {
+    showBanner('modal-upi-status', 'error', err.message || 'UPI payment failed.');
+  }
 }
 
 function renderBrandPartners() {
   const grid = $('brand-grid');
   if (!grid) return;
-  grid.innerHTML = BRAND_PARTNERS.map(b => `
+  const brands = appState?.brands || BRAND_PARTNERS;
+  grid.innerHTML = brands.map(b => `
     <button type="button" class="brand-tile ${b.id === appState.selectedBrandId ? 'is-selected' : ''}" onclick="selectBrandPartner('${b.id}')">
       <span class="badge-brass" style="width: fit-content;">${esc(b.codePrefix)}</span>
       <span class="brand-name">${esc(b.name)}</span>
@@ -381,7 +543,7 @@ function selectVoucherPreset(amount, btn) {
 }
 
 function updateVoucherPreview() {
-  const brand = BRAND_PARTNERS.find(b => b.id === appState.selectedBrandId) || BRAND_PARTNERS[0];
+  const brand = (appState?.brands || BRAND_PARTNERS).find(b => b.id === appState.selectedBrandId) || (appState?.brands || BRAND_PARTNERS)[0];
   const vm = $('voucher-mode');
   const splitInput = $('voucher-split-share');
   const isGroup = vm && vm.value === 'group';
@@ -396,7 +558,7 @@ function updateVoucherPreview() {
   if (codeEl) codeEl.textContent = `${brand.codePrefix}-2026-AASH-XXXX`;
 }
 
-function handleVoucherSubmit(event) {
+async function handleVoucherSubmit(event) {
   event.preventDefault();
   const brand = BRAND_PARTNERS.find(b => b.id === appState.selectedBrandId) || BRAND_PARTNERS[0];
   const guestEl = $('voucher-guest-name');
@@ -408,23 +570,30 @@ function handleVoucherSubmit(event) {
   if (!guestName) { showBanner('voucher-feedback', 'error', 'Please enter your name or group name.'); return; }
   const isGroup = modeEl && modeEl.value === 'group';
   const amount = isGroup ? Math.max(500, Number(splitEl ? splitEl.value : 10000) || 10000) : appState.selectedVoucherAmount;
-  const randNum = Math.floor(1000 + Math.random() * 9000);
-  const code = `${brand.codePrefix}-2026-${randNum}-IN`;
-  const newId = `c_${Date.now()}`;
-  appState.contributions.unshift({
-    id: newId, type: 'voucher', guestName, city: 'India', brandId: brand.id, targetTitle: brand.name, amount,
-    voucherCode: code, isGroup,
-    groupLabel: isGroup ? ((splitNoteEl && splitNoteEl.value.trim()) || `Co-sponsored ₹${appState.selectedVoucherAmount.toLocaleString('en-IN')} Card`) : '',
-    redeemed: false, message: (msgEl && msgEl.value.trim()) || `Wishing you joy as you pick something wonderful from ${brand.name}!`, date: '27 Nov 2026', thankYouSent: false
-  });
-  appState.selectedWaEntryId = newId;
-  const codeEl = $('preview-voucher-code');
-  if (codeEl) codeEl.textContent = code;
-  showBanner('voucher-feedback', 'success', `Generated ${brand.name} gift card (${code}) for ${inr(amount)} and added to Aarav & Meera's vault!`);
-  if (guestEl) guestEl.value = '';
-  if (msgEl) msgEl.value = '';
-  renderAll();
-  persistState();
+  try {
+    const data = await api('/api/gifts/voucher', {
+      method: 'POST',
+      body: JSON.stringify({ brand: brand.name, guest_name: guestName, amount, message: (msgEl && msgEl.value.trim()) || '' }),
+    });
+    const c = data.data || data;
+    const mapped = {
+      id: c.id, type: 'voucher', guestName: c.guest_name || guestName, city: '',
+      targetId: '', targetTitle: c.brand || brand.name, amount: c.amount || amount,
+      paymentMethod: '', brandId: brand.id, brandStore: brand.name, voucherCode: c.voucher_code || `${brand.codePrefix}-2026-${Math.floor(1000 + Math.random() * 9000)}-IN`,
+      isGroup, groupLabel: (splitNoteEl && splitNoteEl.value.trim()) || '', redeemed: false,
+      message: c.message || (msgEl && msgEl.value.trim()) || '', presetArt: 'idol',
+      thankYouSent: c.thankYouSent || false, date: c.created_at || new Date().toLocaleDateString('en-IN'),
+    };
+    appState.contributions.unshift(mapped);
+    const codeEl = $('preview-voucher-code');
+    if (codeEl) codeEl.textContent = mapped.voucherCode;
+    showBanner('voucher-feedback', 'success', `Generated ${brand.name} gift card (${mapped.voucherCode}) for ${inr(amount)} and added to Aarav & Meera's vault!`);
+    if (guestEl) guestEl.value = '';
+    if (msgEl) msgEl.value = '';
+    renderAll();
+  } catch (err) {
+    showBanner('voucher-feedback', 'error', err.message || 'Voucher purchase failed.');
+  }
 }
 
 function previewPhysicalPhoto(event) {
@@ -461,7 +630,7 @@ function getPhysicalGiftArtSvg(preset) {
   return `<svg viewBox="0 0 240 150" width="100%" height="100%" aria-hidden="true"><rect width="240" height="150" fill="var(--surface-container)"/><rect x="64" y="24" width="112" height="94" rx="4" fill="var(--surface-elevated)" stroke="var(--secondary)" stroke-width="3"/><path d="M84 96 Q120 38 156 96 Z" fill="var(--tertiary)" opacity="0.8"/><circle cx="120" cy="56" r="11" fill="var(--primary)"/><text x="120" y="138" text-anchor="middle" font-size="10" font-family="Plus Jakarta Sans" font-weight="700" fill="var(--on-surface-variant)">ARTWORK & DECOR</text></svg>`;
 }
 
-function handlePhysicalGiftSubmit(event) {
+async function handlePhysicalGiftSubmit(event) {
   event.preventDefault();
   const titleEl = $('phys-title');
   const brandEl = $('phys-brand');
@@ -477,21 +646,37 @@ function handlePhysicalGiftSubmit(event) {
   const message = noteEl ? noteEl.value.trim() : '';
   const presetArt = presetEl ? presetEl.value : 'idol';
   if (!title || !brandStore || !guestName || value < 100) { showBanner('phys-feedback', 'error', 'Please complete the gift title, brand/store, estimated value (₹100+), and your name.'); return; }
-  const newId = `c_${Date.now()}`;
-  if (pendingPhysicalBlobUrl) { sessionBlobPhotos[newId] = pendingPhysicalBlobUrl; pendingPhysicalBlobUrl = null; }
-  appState.contributions.unshift({
-    id: newId, type: 'physical', guestName, city: 'Wedding Guest', targetTitle: title, brandStore, amount: value, presetArt, message, date: '27 Nov 2026', thankYouSent: false
-  });
-  appState.selectedWaEntryId = newId;
-  showBanner('phys-feedback', 'success', `Logged "${title}" on Aarav & Meera's Physical Gift Wall & Aashirwad Guestbook!`);
-  if (titleEl) titleEl.value = '';
-  if (brandEl) brandEl.value = '';
-  if (guestEl) guestEl.value = '';
-  if (noteEl) noteEl.value = '';
-  if (fileEl) fileEl.value = '';
-  updatePhysicalPresetPreview(presetArt);
-  renderAll();
-  persistState();
+  try {
+    const fd = new FormData();
+    fd.append('guest_name', guestName);
+    fd.append('guest_phone', '9999999999');
+    fd.append('gift_title', title);
+    fd.append('brand_store', brandStore);
+    fd.append('blessing_note', message);
+    if (fileEl && fileEl.files[0]) fd.append('photo', fileEl.files[0]);
+    const data = await api('/api/gifts/upload-physical', { method: 'POST', body: fd, headers: {} });
+    const c = data.data || data;
+    const mapped = {
+      id: c.id, type: 'physical', guestName: c.guest_name, city: c.guest_phone,
+      targetId: '', targetTitle: c.gift_title || title, amount: c.amount || value,
+      paymentMethod: '', brandId: '', brandStore: c.brand_store || brandStore, voucherCode: '',
+      isGroup: false, groupLabel: '', redeemed: false,
+      message: c.blessing_note || message, presetArt: presetArt,
+      thankYouSent: c.thankYouSent || false, photoUrl: c.photo_url || '',
+      date: c.uploaded_at || c.created_at || new Date().toLocaleDateString('en-IN'),
+    };
+    appState.contributions.unshift(mapped);
+    showBanner('phys-feedback', 'success', `Logged "${title}" on Aarav & Meera's Physical Gift Wall & Aashirwad Guestbook!`);
+    if (titleEl) titleEl.value = '';
+    if (brandEl) brandEl.value = '';
+    if (guestEl) guestEl.value = '';
+    if (noteEl) noteEl.value = '';
+    if (fileEl) fileEl.value = '';
+    updatePhysicalPresetPreview(presetArt);
+    renderAll();
+  } catch (err) {
+    showBanner('phys-feedback', 'error', err.message || 'Physical gift upload failed.');
+  }
 }
 
 function filterGuestbook(filter, btn) {
@@ -532,7 +717,7 @@ function toggleAddGoalPanel() {
   if (p) p.classList.toggle('is-hidden');
 }
 
-function addCoupleGoal(event) {
+async function addCoupleGoal(event) {
   event.preventDefault();
   const titleEl = $('cg-title');
   const catEl = $('cg-target');
@@ -541,15 +726,17 @@ function addCoupleGoal(event) {
   const target = Number(catEl ? catEl.value : 0);
   const saved = Number(savedEl ? savedEl.value : 0);
   if (!title || target < 5000) return;
-  appState.goals.push({
-    id: `goal_${Date.now()}`, title, category: 'Future & Renovations', target, shagunRaised: 0, coupleSaved: saved,
-    groupTargetNote: 'Open for Shagun & couple savings', groupSponsors: 0, achieved: false,
-    milestoneNote: 'Newly added post-wedding dream goal.'
-  });
-  if (titleEl) titleEl.value = '';
-  toggleAddGoalPanel();
-  renderAll();
-  persistState();
+  try {
+    await api('/api/goals', {
+      method: 'POST',
+      body: JSON.stringify({ title, category: 'Future & Renovations', target_amount: target, image_url: null }),
+    });
+    if (titleEl) titleEl.value = '';
+    toggleAddGoalPanel();
+    await loadAppState();
+  } catch (err) {
+    showBanner('add-goal-wrap', 'error', err.message || 'Failed to add goal.');
+  }
 }
 
 function renderCoupleGoals() {
@@ -594,31 +781,46 @@ function renderCoupleGoals() {
   }).join('');
 }
 
-function addCoupleSavings(goalId, amount) {
-  const goal = appState.goals.find(g => g.id === goalId);
-  if (!goal) return;
-  goal.coupleSaved += amount;
-  renderAll();
-  persistState();
-}
-
-function toggleGoalAchieved(goalId) {
-  const goal = appState.goals.find(g => g.id === goalId);
-  if (!goal) return;
-  goal.achieved = !goal.achieved;
-  if (goal.achieved && (!goal.milestoneNote || goal.milestoneNote.indexOf('Achieved') === -1)) {
-    goal.milestoneNote = 'Achieved! Milestone celebrated and shared with wedding guests.';
+async function addCoupleSavings(goalId, amount) {
+  try {
+    const goal = appState.goals.find(g => g.id === goalId);
+    const newSaved = Number(goal?.coupleSaved || 0) + amount;
+    await api(`/api/goals/${goalId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ couple_saved: newSaved }),
+    });
+    await loadAppState();
+  } catch (err) {
+    showBanner('couple-goals-grid', 'error', err.message || 'Failed to add savings.');
   }
-  renderAll();
-  persistState();
 }
 
-function updateGoalMilestoneNote(goalId, note) {
+async function toggleGoalAchieved(goalId) {
+  try {
+    const goal = appState.goals.find(g => g.id === goalId);
+    if (!goal) return;
+    const nextAchieved = !goal.achieved;
+    await api(`/api/goals/${goalId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ achieved: nextAchieved, couple_saved: goal.coupleSaved }),
+    });
+    await loadAppState();
+  } catch (err) {
+    showBanner('couple-goals-grid', 'error', err.message || 'Failed to update goal.');
+  }
+}
+
+async function updateGoalMilestoneNote(goalId, note) {
   const goal = appState.goals.find(g => g.id === goalId);
   if (!goal) return;
   goal.milestoneNote = note;
   renderGuestGoals();
-  persistState();
+  try {
+    await api(`/api/goals/${goalId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ milestoneNote: note, couple_saved: goal.coupleSaved }),
+    });
+  } catch (err) { /* non-critical */ }
 }
 
 function runForecast() {
@@ -753,12 +955,14 @@ function copyWhatsappMessage() {
   copyTextHelper(textEl.value, 'wa-feedback', 'Copied! Open WhatsApp and paste to send.');
 }
 
-function toggleWhatsappSent() {
+async function toggleWhatsappSent() {
   const c = appState.contributions.find(x => x.id === appState.selectedWaEntryId);
   if (!c) return;
   c.thankYouSent = !c.thankYouSent;
   renderAll();
-  persistState();
+  try {
+    await api(`/api/contributions/${c.id}/thank-you`, { method: 'POST' });
+  } catch (err) { /* non-critical */ }
 }
 
 function renderPhysicalGiftWall() {
@@ -802,11 +1006,14 @@ function renderVouchersVault() {
   `).join('');
 }
 
-function toggleVoucherRedeemed(id) {
+async function toggleVoucherRedeemed(id) {
   const c = appState.contributions.find(x => x.id === id);
   if (!c) return;
-  c.redeemed = !c.redeemed;
-  renderVouchersVault();
+  try {
+    await api(`/api/vouchers/${id}/redeem`, { method: 'POST' });
+    c.redeemed = !c.redeemed;
+    renderVouchersVault();
+  } catch (err) { /* non-critical */ }
   persistState();
 }
 
@@ -843,30 +1050,55 @@ function copyTextHelper(text, feedbackId, successMsg) {
   } else { showBanner(feedbackId, 'info', 'Ready to copy manually from the text box above.'); }
 }
 
-function exportCoupleCsv() {
-  const header = ['Date', 'Type', 'GuestOrGroup', 'GiftOrGoal', 'AmountINR', 'Message', 'ThankYouSent'];
-  const rows = appState.contributions.map(c => [c.date, c.type, c.guestName, c.targetTitle, c.amount, String(c.message || '').replace(/"/g, '""'), c.thankYouSent ? 'Yes' : 'No'].map(cell => `"${cell}"`).join(','));
-  const csv = [header.join(','), ...rows].join('\n');
-  const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv', encoding: 'UTF-8' }));
-  const a = document.createElement('a');
-  a.href = u; a.download = 'aarav-meera-shagun-registry.csv'; a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 500);
+async function exportCoupleCsv() {
+  try {
+    const res = await fetch(`${API_BASE}/api/export/csv`, {
+      headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {},
+    });
+    if (!res.ok) throw new Error('Export failed');
+    const blob = await res.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u; a.download = 'aarav-meera-shagun-registry.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 500);
+  } catch (err) {
+    showBanner('couple-ledger-body', 'error', err.message || 'Export failed.');
+  }
 }
 
-function resetCoupleData() {
+async function resetCoupleData() {
   if (!confirm('Reset all demo data? Your changes will be lost.')) return;
-  appState = getDefaultState();
-  appState.activeMode = 'couple';
-  renderAll();
-  persistState();
+  try {
+    await api('/api/user/reset-data', { method: 'POST' });
+    appState = getDefaultState();
+    appState.activeMode = 'couple';
+    renderAll();
+    showBanner('couple-ledger-body', 'info', 'Data reset to defaults.');
+  } catch (err) {
+    showBanner('couple-ledger-body', 'error', err.message || 'Reset failed.');
+  }
 }
 
 async function initApp() {
   const slider = $('savings-slider');
   const num = $('savings-number');
-  if (slider) slider.value = Math.min(150000, appState.monthlySavingsGoal || 45000);
-  if (num) num.value = appState.monthlySavingsGoal || 45000;
-  switchMode(appState.activeMode || 'guest');
+  if (slider) slider.value = Math.min(150000, appState?.monthlySavingsGoal || 45000);
+  if (num) num.value = appState?.monthlySavingsGoal || 45000;
+
+  if (currentUser && authToken) {
+    try {
+      // Restore the session from the backend instead of trusting localStorage alone
+      await api('/api/auth/me');
+      await loadAppState();
+      await switchMode('couple');
+    } catch (err) {
+      logout();
+      await switchMode('guest');
+    }
+  } else {
+    appState = getDefaultState();
+    await switchMode('guest');
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

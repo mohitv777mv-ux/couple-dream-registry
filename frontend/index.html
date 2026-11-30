@@ -1,0 +1,248 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="terracotta">
+  <title>Aashirwad & Shagun Registry — Indian Couples Dream List & Life Goals</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page-grid">
+    <header class="masthead">
+      <div class="masthead-top">
+        <div>
+          <span class="kicker"><i data-lucide="sparkles" aria-hidden="true"></i> Shubh Vivah & Post-Wedding Life Goals · 14 Dec 2026</span>
+          <h1 class="title">Aarav & Meera’s <em>Aashirwad</em> & Shagun Registry</h1>
+          <p class="subtitle">Instead of duplicate silverware, bless our new chapter across home ownership, travels, gold savings, and everyday living — zero platform cut via direct UPI, digital vouchers, or physical gift logging.</p>
+        </div>
+        <div class="masthead-actions">
+          <div class="mode-switcher" role="tablist" aria-label="Registry Mode Switcher">
+            <button id="tab-guest" type="button" class="mode-btn is-active" role="tab" aria-selected="true" onclick="switchMode('guest')"><i data-lucide="heart-handshake" aria-hidden="true"></i> Public Guest View</button>
+            <button id="tab-couple" type="button" class="mode-btn" role="tab" aria-selected="false" onclick="switchMode('couple')"><i data-lucide="layout-dashboard" aria-hidden="true"></i> Couple Dashboard</button>
+          </div>
+          <button type="button" class="btn btn-secondary" onclick="openShareQrModal()"><i data-lucide="qr-code" aria-hidden="true"></i> Share & QR</button>
+        </div>
+      </div>
+      <div class="ornament-rule" aria-hidden="true">◆ Courtyards of Udaipur & Bengaluru ◆</div>
+    </header>
+
+    <section id="view-guest" class="section-band" aria-label="Public Guest Registry">
+      <div class="arch-row" id="guest-arch-summary"></div>
+
+      <!-- Dream List & Shagun Buckets -->
+      <div class="section-band">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Dream List & <em>Shagun</em> Buckets</h2>
+            <p class="section-desc">Choose a milestone you would like to bless, contribute an auspicious Shagun via UPI, or co-sponsor a big-ticket bucket with friends and family.</p>
+          </div>
+          <span class="badge-emerald"><i data-lucide="shield-check" aria-hidden="true"></i> 0% Platform Fee · Direct UPI</span>
+        </div>
+        <div id="guest-goals-grid" class="card-grid"></div>
+
+        <!-- Shagun Contribution Form -->
+        <div class="panel" id="shagun-panel">
+          <div class="two-col-split">
+            <form class="form-grid" onsubmit="handleShagunSubmit(event)">
+              <div>
+                <span class="kicker">Send Blessings via UPI</span>
+                <h3 class="section-title">Contribute <em>Shagun</em></h3>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="shagun-goal-select">Select Dream Bucket</label><select id="shagun-goal-select" class="select" onchange="onShagunGoalChange(this.value)"></select></div>
+                <div class="field"><label for="shagun-guest-name">Your Name / Family Name</label><input id="shagun-guest-name" type="text" class="input" placeholder="e.g., Uncle Rajesh & Aunt Sunita" required></div>
+              </div>
+              <div class="field"><label>Auspicious Shagun Presets (INR)</label><div class="chip-row" id="shagun-presets"><button type="button" class="chip-btn" onclick="selectShagunPreset(1001, this)">₹1,001</button><button type="button" class="chip-btn is-selected" onclick="selectShagunPreset(2100, this)">₹2,100</button><button type="button" class="chip-btn" onclick="selectShagunPreset(5100, this)">₹5,100</button><button type="button" class="chip-btn" onclick="selectShagunPreset(11000, this)">₹11,000</button><button type="button" class="chip-btn" onclick="selectShagunPreset(25000, this)">₹25,000 (Group)</button></div></div>
+              <div class="form-row"><div class="field"><label for="shagun-amount">Custom Shagun Amount (₹)</label><input id="shagun-amount" type="number" class="input" min="101" step="1" value="2100" oninput="onCustomShagunInput(this.value)" required></div><div class="field"><label for="shagun-upi-app">Preferred UPI App</label><select id="shagun-upi-app" class="select" onchange="updateLiveUpiPreview()"><option value="Google Pay (GPay)">Google Pay (GPay)</option><option value="PhonePe">PhonePe</option><option value="Paytm UPI">Paytm UPI</option><option value="BHIM / Any UPI QR">BHIM / Any UPI QR</option></select></div></div>
+              <div class="form-row"><div class="field"><label for="shagun-group-toggle">Contribution Type</label><select id="shagun-group-toggle" class="select" onchange="toggleGroupFields('shagun', this.value)"><option value="individual">Individual / Family Shagun</option><option value="group">Group Gifting (Co-Sponsor Split)</option></select></div><div class="field is-hidden" id="shagun-group-name-wrap"><label for="shagun-group-label">Group / Co-Sponsors Label</label><input id="shagun-group-label" type="text" class="input" placeholder="e.g., NIT Hostel Squad (5 Friends)"></div></div>
+              <div class="field"><label for="shagun-message">Aashirwad & Blessing Note</label><textarea id="shagun-message" class="textarea" placeholder="Write your wishes for Aarav & Meera's new journey…"></textarea></div>
+              <div id="shagun-feedback" aria-live="polite"></div>
+              <div class="masthead-actions"><button type="submit" class="btn btn-primary"><i data-lucide="smartphone" aria-hidden="true"></i> Proceed to UPI & QR</button></div>
+            </form>
+
+            <!-- Live UPI Preview -->
+            <div class="panel-tonal form-grid"><div class="qr-box"><span class="badge-brass">Instant UPI Preview</span><div id="live-upi-qr"></div><div><strong id="live-upi-amount-display">₹2,100</strong> via <span id="live-upi-app-display">Google Pay (GPay)</span><div class="arch-label" style="margin-top: var(--space-xs);">UPI ID: aaravmeera.shagun@okicici</div></div></div><div class="status-banner status-info"><i data-lucide="info" aria-hidden="true"></i><span>100% of your Shagun goes directly to Aarav & Meera's bank account—no wallet lock-in or store-credit deductions.</span></div></div>
+          </div>
+        </div>
+
+      <!-- Digital Gift Cards & Brand Vouchers -->
+      <div class="section-band">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Digital Gift Cards & <em>Brand</em> Vouchers</h2>
+            <p class="section-desc">Send an instant digital voucher from India's most-loved brands, or co-sponsor a ₹50,000 Tanishq Gold card as a group gift.</p>
+          </div>
+          <span class="badge-terracotta">Instant Voucher Code</span>
+        </div>
+        <div class="panel">
+          <div class="two-col-split">
+            <form class="form-grid" onsubmit="handleVoucherSubmit(event)">
+              <div class="field"><label>1. Choose Brand Partner</label><div class="brand-grid" id="brand-grid"></div></div>
+              <div class="field"><label>2. Select Preset Denomination (₹)</label><div class="chip-row" id="voucher-presets"><button type="button" class="chip-btn" onclick="selectVoucherPreset(500, this)">₹500</button><button type="button" class="chip-btn" onclick="selectVoucherPreset(1000, this)">₹1,000</button><button type="button" class="chip-btn is-selected" onclick="selectVoucherPreset(2500, this)">₹2,500</button><button type="button" class="chip-btn" onclick="selectVoucherPreset(5000, this)">₹5,000</button><button type="button" class="chip-btn" onclick="selectVoucherPreset(10000, this)">₹10,000</button><button type="button" class="chip-btn" onclick="selectVoucherPreset(50000, this)">₹50,000 (Group)</button></div></div>
+              <div class="form-row"><div class="field"><label for="voucher-guest-name">Your Name / Group Name</label><input id="voucher-guest-name" type="text" class="input" placeholder="e.g., Priya & Design Studio Team" required></div><div class="field"><label for="voucher-mode">Gifting Mode</label><select id="voucher-mode" class="select" onchange="toggleGroupFields('voucher', this.value)"><option value="individual">Full Gift Card</option><option value="group">Group Co-Sponsor Split</option></select></div></div>
+              <div class="form-row is-hidden" id="voucher-group-wrap"><div class="field"><label for="voucher-split-share">Your Co-Sponsor Share (₹)</label><input id="voucher-split-share" type="number" class="input" min="500" value="10000"></div><div class="field"><label for="voucher-split-note">Co-Sponsors Note</label><input id="voucher-split-note" type="text" class="input" placeholder="e.g., 1 of 5 co-sponsors for ₹50k Gold Card"></div></div>
+              <div class="field"><label for="voucher-message">Custom Gift Card Message</label><textarea id="voucher-message" class="textarea" placeholder="May your new home shine bright! Pick something special for your Griha Pravesh."></textarea></div>
+              <div id="voucher-feedback" aria-live="polite"></div>
+              <div><button type="submit" class="btn btn-primary"><i data-lucide="gift" aria-hidden="true"></i> Generate & Send Gift Card</button></div>
+            </form>
+
+            <!-- Live Voucher Preview -->
+            <div class="form-grid"><div class="voucher-preview" id="live-voucher-preview"><div class="goal-top"><span class="badge-emerald" id="preview-brand-badge">Tanishq Gold Vouchers</span><span class="arch-label">E-GIFT VOUCHER</span></div><div class="arch-figure" id="preview-voucher-amount">₹2,500</div><p style="margin: 0; color: var(--on-surface-variant);" id="preview-voucher-desc">Redeemable online & at pan-India partner stores for 22K gold coins & jewellery.</p><div><span class="arch-label">Sample Instant Code Format</span><div style="margin-top: var(--space-xs);"><span class="voucher-code" id="preview-voucher-code">TNQ-2026-AASH-XXXX</span></div></div></div><div class="panel-tonal"><span class="kicker">Group Gifting Highlight</span><p style="margin: var(--space-xs) 0 0; color: var(--on-surface-variant);">Co-sponsoring the <strong>₹50,000 Tanishq Gold Card</strong>? Select <em>Group Co-Sponsor Split</em> to contribute your share and combine blessings with other guests.</p></div></div>
+          </div>
+        </div>
+      </div>
+
+    <!-- Physical Gift -->
+    <div class="section-band">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Bringing a <em>Physical</em> Gift?</h2>
+          <p class="section-desc">Bringing silver idols, brassware, appliances, or artwork to the wedding? Snap a photo and log it here so Aarav & Meera can cherish it on their Physical Gift Wall.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <form class="form-grid" onsubmit="handlePhysicalGiftSubmit(event)">
+          <div class="two-col-split">
+            <div class="form-grid">
+              <div class="form-row"><div class="field"><label for="phys-title">Gift Title</label><input id="phys-title" type="text" class="input" placeholder="e.g., Pure Silver Ganesh-Lakshmi Idol" required></div><div class="field"><label for="phys-brand">Brand / Store</label><input id="phys-brand" type="text" class="input" placeholder="e.g., Frazer & Haws / Fabindia" required></div></div>
+              <div class="form-row"><div class="field"><label for="phys-value">Estimated Value (₹)</label><input id="phys-value" type="number" class="input" min="100" value="8500" required></div><div class="field"><label for="phys-guest">Your Name & City</label><input id="phys-guest" type="text" class="input" placeholder="e.g., Kavita Masi, Jaipur" required></div></div>
+              <div class="field"><label for="phys-note">Blessing Note</label><textarea id="phys-note" class="textarea" placeholder="May Lord Ganesha bless your Griha Pravesh with peace and prosperity." required></textarea></div>
+            </div>
+            <div class="panel-tonal form-grid"><div class="field"><label for="phys-photo">Gift Photo (optional)</label><input id="phys-photo" type="file" class="input" accept="image/*"></div></div>
+            <div id="phys-feedback" aria-live="polite"></div>
+            <div class="masthead-actions"><button type="submit" class="btn btn-primary"><i data-lucide="camera" aria-hidden="true"></i> Log Physical Gift</button></div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Guestbook Wall -->
+    <div class="section-band">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Wall of <em>Blessings</em></h2>
+          <p class="section-desc">See how friends and family have blessed Aarav & Meera so far.</p>
+        </div>
+      </div>
+      <div class="guestbook-grid" id="guestbook-grid"></div>
+    </div>
+
+    <!-- Invite Wording -->
+    <div class="section-band">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Wording for Your <em>Invite</em></h2>
+          <p class="section-desc">Keep gift mentions off printed cards. Use these on your wedding website or WhatsApp invite.</p>
+        </div>
+      </div>
+      <div class="card-grid" id="invite-templates-grid"></div>
+    </div>
+  </section>
+
+  <!-- Couple Dashboard -->
+  <section id="view-couple" class="section-band is-hidden" aria-label="Couple Dashboard">
+      <div class="arch-row" id="couple-arch-summary"></div>
+
+      <!-- Savings Goals -->
+      <div class="section-band">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Dream List & <em>Savings</em></h2>
+            <p class="section-desc">Track your own savings and guest Shagun per goal.</p>
+          </div>
+          <button class="btn btn-primary" onclick="document.getElementById('add-goal-wrap').classList.toggle('is-hidden')"><i data-lucide="plus" aria-hidden="true"></i> Add a Goal</button>
+        </div>
+        <div class="card-grid" id="couple-goals-grid"></div>
+        <div class="panel is-hidden" id="add-goal-wrap">
+          <form class="form-grid" onsubmit="addCoupleGoal(event)">
+            <div class="form-row"><div class="field"><label for="cg-title">Goal Title</label><input id="cg-title" type="text" class="input" placeholder="e.g., Kerala houseboat anniversary" required></div><div class="field"><label for="cg-target">Target (₹)</label><input id="cg-target" type="number" class="input" min="5000" value="150000" required></div><div class="field"><label for="cg-saved">Already Saved (₹)</label><input id="cg-saved" type="number" class="input" min="0" value="0"></div></div>
+            <div class="masthead-actions"><button type="submit" class="btn btn-primary">Save Goal</button><button type="button" class="btn btn-secondary" onclick="document.getElementById('add-goal-wrap').classList.add('is-hidden')">Cancel</button></div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Savings Forecast + Gifts Ledger -->
+      <div class="section-band two-col-split">
+        <div class="panel">
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">Savings <em>Forecast</em></h3>
+              <p class="section-desc">How soon your monthly savings close the gap on open goals.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="c-monthly">Monthly Savings (₹)</label><input id="c-monthly" type="number" class="input" min="1000" step="1000" value="45000" oninput="runForecast()"></div>
+            <div class="field"><label for="c-rate">Expected Return (% a year)</label><input id="c-rate" type="number" class="input" min="0" max="15" step="0.5" value="8" oninput="runForecast()"></div>
+            <div id="forecast-summary" class="status-banner status-info" style="font-size: var(--body-size);"></div>
+          </div>
+          <div id="forecast-chart-box" class="chart-box" style="margin-top: var(--space-md);"><svg viewBox="0 0 600 220" role="img" aria-label="Projected savings against remaining gap"></svg></div>
+        </div>
+
+        <div class="panel">
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">Gifts & <em>Thank-Yous</em></h3>
+              <p class="section-desc">Log, search, and mark thank-you notes for every gift received.</p>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom: var(--space-sm);"><button class="btn btn-sm btn-secondary" onclick="exportCoupleCsv()">Export CSV</button><button class="btn btn-sm btn-secondary" onclick="resetCoupleData()">Reset Demo Data</button></div>
+          <div class="row" style="margin-bottom: var(--space-sm);"><input id="c-search" placeholder="Search guest, gift or note" class="input" style="max-width: 280px;" oninput="renderCoupleLedger()"><select id="c-filter" class="select" onchange="renderCoupleLedger()" style="max-width: 190px;"><option value="all">All gifts</option><option value="shagun">Shagun</option><option value="voucher">Vouchers</option><option value="physical">Physical</option><option value="pending">Thank-you pending</option></select></div>
+          <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Gift</th><th>Value</th><th>Actions</th></tr></thead><tbody id="couple-ledger-body"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- Physical Gift Wall (Couple Dashboard) -->
+      <div class="section-band">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Physical <em>Gift Wall</em></h2>
+            <p class="section-desc">Uploaded photos, brand details, estimated values, and blessing notes from guests bringing tangible keepsakes.</p>
+          </div>
+        </div>
+        <div id="couple-physical-wall" class="card-grid"></div>
+      </div>
+
+      <!-- Digital Gift Cards & Vouchers Vault -->
+      <div class="section-band">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Digital Gift Cards & <em>Vouchers</em> Vault</h2>
+            <p class="section-desc">Track received brand vouchers, copy instant redemption codes, and mark vouchers redeemed after shopping.</p>
+          </div>
+        </div>
+        <div id="couple-vouchers-grid" class="card-grid"></div>
+      </div>
+
+      <!-- Reset Controls -->
+      <div class="panel-tonal" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); margin-top: var(--space-lg);">
+        <div>
+          <strong>Prototype Workspace Data</strong>
+          <p style="margin: 0; color: var(--on-surface-variant); font-size: var(--label-size);">All contributions, uploaded gift logs, voucher codes, and goal milestones persist automatically in your browser.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="resetCoupleData()">
+          <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+          Reset Demo Data
+        </button>
+      </div>
+    </section>
+
+    <!-- Share & QR Modal -->
+    <div class="modal-backdrop" id="share-qr-modal">
+      <div class="modal-dialog">
+        <div class="goal-top"><h2 class="section-title">Share & <em>QR</em></h2></div>
+        <p style="color: var(--on-surface-variant); font-size: var(--body-size);">Share your registry link with guests. Scan the QR to open the public guest view directly.</p>
+        <div class="qr-box" style="justify-content: center;"><div id="share-qr"></div><div style="margin-top: var(--space-xs); font-size: var(--label-size); color: var(--on-surface-variant);">Registry: aashirwad-registry.example.in</div></div>
+        <div class="masthead-actions" style="justify-content: center;"><button type="button" class="btn btn-secondary" onclick="closeShareQrModal()">Close</button></div>
+      </div>
+    </div>
+
+    <footer class="footer-note"><span>Prototype: all payments are simulated. Data stays in this browser.</span><span>Aarav & Meera · Aashirwad Registry</span></footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
